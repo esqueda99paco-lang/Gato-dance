@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Video Reactivo + Estrellas Duplicadas</title>
+    <style>
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            background-color: black;
+            overflow: hidden;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        /* Contenedor principal */
+        #container {
+            position: relative;
+            width: 100%;
+            height: 100vh;
+        }
+
+        /* El video de fondo */
+        video {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            display: block;
+        }
+
+        /* La capa oscura (Overlay) */
+        #capaOscura {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.8);
+            transition: background-color 0.3s ease;
+            pointer-events: all;
+            
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            color: white;
+            font-family: sans-serif;
+            font-size: 20px;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            z-index: 10; 
+        }
+
+        /* --- ESTILOS DE LAS ESTRELLAS --- */
+        
+        .estrella {
+            position: absolute;
+            pointer-events: none; /* Para que no estorben los clics */
+            z-index: 20; /* Encima de todo */
+            opacity: 0; /* Empiezan invisibles */
+            animation: efectoEstrella 1s ease-in-out forwards;
+        }
+
+        /* CONFIGURACIÓN 1: Esquina Superior Izquierda (Grande) */
+        .pos-arriba-izq {
+            top: 20px;   /* Separación del techo */
+            left: 20px;  /* Separación de la izquierda */
+            width: 350px; /* Tamaño GRANDE */
+            transform-origin: center; /* Crece desde su centro */
+        }
+
+        /* CONFIGURACIÓN 2: Esquina Inferior Derecha (Más pequeña) */
+        .pos-abajo-der {
+            bottom: 20px; /* Separación del suelo */
+            right: 20px;  /* Separación de la derecha */
+            width: 200px; /* Tamaño PEQUEÑO */
+            transform-origin: center;
+        }
+
+        /* ANIMACIÓN: Solo escala y opacidad (sin mover la posición) */
+        @keyframes efectoEstrella {
+            0% { 
+                transform: scale(0); 
+                opacity: 0; 
+            }
+            40% { 
+                transform: scale(1.2); /* Efecto rebote (crece un poco más) */
+                opacity: 1; 
+            }
+            70% {
+                 transform: scale(0.9); /* Se encoge un poco */
+            }
+            100% { 
+                transform: scale(0); /* Desaparece */
+                opacity: 0; 
+            }
+        }
+
+    </style>
+</head>
+<body>
+
+    <div id="container">
+        <video id="miVideo" src="gato.mp4" playsinline loop></video>
+
+        <div id="capaOscura">Haz clic para iniciar</div>
+        
+        <div id="contenedorEstrellas"></div>
+    </div>
+
+    <script>
+        const video = document.getElementById('miVideo');
+        const capa = document.getElementById('capaOscura');
+        const contenedorEstrellas = document.getElementById('contenedorEstrellas');
+        
+        let audioContext;
+        let analyser;
+        let microfono;
+        let iniciado = false;
+
+        const UMBRAL = 20; 
+
+        // --- LÓGICA DE LAS TECLAS (N, A, P) ---
+        document.addEventListener('keydown', (event) => {
+            const tecla = event.key.toLowerCase(); 
+            let imagenSrc = "";
+
+            // Asignación de imágenes SVG
+            if (tecla === 'n') {
+                imagenSrc = "estrella_1.svg";
+            } else if (tecla === 'a') {
+                imagenSrc = "estrella_2.svg";
+            } else if (tecla === 'p') {
+                imagenSrc = "estrella_3.svg";
+            }
+
+            // Si se presionó una tecla válida, creamos DOS estrellas
+            if (imagenSrc !== "") {
+                // 1. Crear la grande arriba a la izquierda
+                crearEstrella(imagenSrc, "pos-arriba-izq");
+                
+                // 2. Crear la pequeña abajo a la derecha
+                crearEstrella(imagenSrc, "pos-abajo-der");
+            }
+        });
+
+        // Modificamos la función para aceptar una "clase de posición"
+        function crearEstrella(src, clasePosicion) {
+            const img = document.createElement('img');
+            img.src = src;
+            
+            // Añadimos la clase base y la clase de posición específica
+            img.classList.add('estrella');
+            img.classList.add(clasePosicion);
+            
+            contenedorEstrellas.appendChild(img);
+
+            setTimeout(() => {
+                img.remove();
+            }, 1000);
+        }
+
+        // --- LÓGICA DE AUDIO ---
+        async function iniciar() {
+            if (iniciado) return;
+
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                
+                audioContext = new (window.AudioContext || window.webkitAudioContext)();
+                analyser = audioContext.createAnalyser();
+                analyser.fftSize = 512;
+                
+                microfono = audioContext.createMediaStreamSource(stream);
+                microfono.connect(analyser);
+
+                iniciado = true;
+                capa.innerText = ""; 
+                detectarSonido();
+
+            } catch (error) {
+                console.error("Error:", error);
+                capa.innerText = "Error: Permite el micrófono";
+            }
+        }
+
+        function detectarSonido() {
+            const dataArray = new Uint8Array(analyser.frequencyBinCount);
+            analyser.getByteFrequencyData(dataArray);
+
+            let suma = 0;
+            for (let i = 0; i < dataArray.length; i++) {
+                suma += dataArray[i];
+            }
+            const volumen = suma / dataArray.length;
+
+            if (volumen > UMBRAL) {
+                // HAY RUIDO
+                if (video.paused) video.play();
+                capa.style.backgroundColor = "rgba(0, 0, 0, 0)";
+            } else {
+                // HAY SILENCIO
+                if (!video.paused) video.pause();
+                // Tu color azul solicitado con transparencia
+                capa.style.backgroundColor = "rgba(0, 7, 255, 0.4)";
+            }
+
+            requestAnimationFrame(detectarSonido);
+        }
+
+        capa.addEventListener('click', iniciar);
+
+    </script>
+</body>
+</html>
